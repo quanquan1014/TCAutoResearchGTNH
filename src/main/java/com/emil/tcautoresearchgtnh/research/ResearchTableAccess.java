@@ -35,6 +35,9 @@ import thaumcraft.common.tiles.TileResearchTable;
  */
 public final class ResearchTableAccess {
 
+    /** GTNH research-tweaks 的笔记槽位下标；读取失败时会回退到全槽位扫描。 */
+    private static final int NOTES_SLOT_INDEX = 1;
+
     private ResearchTableAccess() {
     }
 
@@ -63,7 +66,7 @@ public final class ResearchTableAccess {
         return null;
     }
 
-    /** 当前笔记。GTNH 路径下从 tile 的笔记槽位读（下标 1 = RESEARCH_NOTES_SLOT_INDEX）。 */
+    /** 当前笔记。GTNH 路径下从 tile 的笔记槽位读，槽位下标变化时回退到全槽位扫描。 */
     public static ResearchNoteData note() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc != null && mc.currentScreen instanceof GuiResearchTable) {
@@ -76,8 +79,25 @@ public final class ResearchTableAccess {
         if (t == null) {
             return null;
         }
-        net.minecraft.item.ItemStack notes = t.getStackInSlot(1);
-        return notes == null ? null : ResearchManager.getData(notes);
+        ResearchNoteData preferred = validNote(t.getStackInSlot(NOTES_SLOT_INDEX));
+        if (preferred != null) {
+            return preferred;
+        }
+        for (int slot = 0; slot < t.getSizeInventory(); slot++) {
+            if (slot == NOTES_SLOT_INDEX) {
+                continue;
+            }
+            ResearchNoteData data = validNote(t.getStackInSlot(slot));
+            if (data != null) {
+                return data;
+            }
+        }
+        return null;
+    }
+
+    private static ResearchNoteData validNote(ItemStack stack) {
+        ResearchNoteData data = ResearchManager.getData(stack);
+        return data != null && data.key != null && !data.key.isEmpty() ? data : null;
     }
 
     /** 当前屏幕是否为研究台（含 GTNH 变体）。 */
@@ -149,17 +169,50 @@ public final class ResearchTableAccess {
     /** 研究台笔墨是否可用。 */
     public static boolean hasInk() {
         TileResearchTable t = table();
-        return t != null && ResearchManager.consumeInkFromTable(t.getStackInSlot(0), false);
+        if (t == null) {
+            return false;
+        }
+        for (int slot = 0; slot < t.getSizeInventory(); slot++) {
+            if (ResearchManager.consumeInkFromTable(t.getStackInSlot(slot), false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static ItemStack researchNoteStack() {
         TileResearchTable t = table();
-        return t == null ? null : t.getStackInSlot(1);
+        if (t == null) {
+            return null;
+        }
+        ItemStack preferred = t.getStackInSlot(NOTES_SLOT_INDEX);
+        if (validNote(preferred) != null) {
+            return preferred;
+        }
+        for (int slot = 0; slot < t.getSizeInventory(); slot++) {
+            if (slot == NOTES_SLOT_INDEX) {
+                continue;
+            }
+            ItemStack stack = t.getStackInSlot(slot);
+            if (validNote(stack) != null) {
+                return stack;
+            }
+        }
+        return null;
     }
 
     public static ItemStack scribingToolsStack() {
         TileResearchTable t = table();
-        return t == null ? null : t.getStackInSlot(0);
+        if (t == null) {
+            return null;
+        }
+        for (int slot = 0; slot < t.getSizeInventory(); slot++) {
+            ItemStack stack = t.getStackInSlot(slot);
+            if (ResearchManager.consumeInkFromTable(stack, false)) {
+                return stack;
+            }
+        }
+        return t.getStackInSlot(0);
     }
 
     public static int findIncompleteResearchNoteSlot() {
