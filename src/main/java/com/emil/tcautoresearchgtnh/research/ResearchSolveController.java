@@ -232,6 +232,10 @@ public final class ResearchSolveController {
         return execution != null || repair != null;
     }
 
+    static boolean isWaitingForInk() {
+        return execution != null && execution.waitingForInk || repair != null && repair.waitingForInk;
+    }
+
     /** 是否忙碌（求解 / 执行 / 修复任一进行中）。 */
     public static boolean isBusy() {
         return activePuzzle != null || execution != null || repair != null;
@@ -438,6 +442,7 @@ public final class ResearchSolveController {
         final boolean automatic;
         final Set<String> repairedCells;
         final List<String> pendingCells;
+        final InkRefillController refill = new InkRefillController();
         final GuiResearchTableHelperInterface helper;
         final EntityPlayer player;
         final Minecraft mc;
@@ -540,6 +545,11 @@ public final class ResearchSolveController {
                 }
                 return false;
             }
+            if (refill.startForTable(helper, player, mc)) {
+                retries = 0;
+                deadline = 0;
+                return true;
+            }
             if (!waitingForInk) {
                 waitingForInk = true;
                 retries = 0;
@@ -596,6 +606,7 @@ public final class ResearchSolveController {
         final Map<String, Aspect> placementMap;
         final List<Map.Entry<String, Aspect>> placements;
         final long startedAtMs;
+        final InkRefillController refill = new InkRefillController();
         Phase phase = Phase.SYNTHESIS;
         Aspect pendingAspect;
         int pendingAmount;
@@ -764,6 +775,11 @@ public final class ResearchSolveController {
                     publishReport("tcautores.report_running", "", false);
                 }
                 return false;
+            }
+            if (refill.startForTable(helper, player, mc)) {
+                retries = 0;
+                deadline = 0;
+                return true;
             }
             if (!waitingForInk) {
                 waitingForInk = true;

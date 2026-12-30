@@ -6,6 +6,7 @@ import com.emil.tcautoresearchgtnh.Config;
 import com.emil.tcautoresearchgtnh.TCAutoResearchGTNH;
 
 import thaumcraft.client.lib.PlayerNotifications;
+import thaumcraft.common.lib.research.ResearchManager;
 import thaumcraft.common.lib.research.ResearchNoteData;
 
 /**
@@ -19,6 +20,7 @@ public final class ResearchSession {
     private int messageTicks;
     private String lastSig = "";
     private boolean autoPaused;
+    private boolean autoInkWarned;
 
     private ResearchSession() {
     }
@@ -84,6 +86,13 @@ public final class ResearchSession {
                 toast("这张笔记已经完成");
                 return;
             }
+            // 保底：没有任何笔墨可用时提示补墨，不开始求解（自动补墨开启且可合成时放行）
+            if (!ResearchTableAccess.hasInk()
+                && !ResearchManager.consumeInkFromPlayer(mc.thePlayer, false)
+                && !InkRefillController.canAutoCraftInk(mc.thePlayer)) {
+                toast("墨水不足：请先补充笔墨（研究台或背包备用）再求解");
+                return;
+            }
             if (ResearchSolveController.isBusy()) {
                 ResearchSolveController.cancel();
             }
@@ -113,6 +122,12 @@ public final class ResearchSession {
     }
 
     public void stop() {
+        InkRefillController.cancel();
+        if (TargetResearchController.isRunning()) {
+            TargetResearchController.cancel();
+        } else if (BatchResearchController.isRunning()) {
+            BatchResearchController.cancel();
+        }
         ResearchSolveController.cancel();
         if (AspectSynthesisController.isRunning()) {
             AspectSynthesisController.cancel();
@@ -138,8 +153,9 @@ public final class ResearchSession {
         if (mc == null || mc.thePlayer == null) {
             return;
         }
-        if (!Config.autoSolve || autoPaused || ResearchSolveController.isBusy()
-                || TargetResearchController.isRunning() || BatchResearchController.isRunning()) {
+        if (!Config.autoSolve || autoPaused || ResearchSolveController.isBusy() || InkRefillController.isRunning()
+                || TargetResearchController.isRunning() || BatchResearchController.isRunning()
+                || ResearchNoteGenerationController.isRunning()) {
             return;
         }
         if (ResearchTableAccess.table() == null) {
@@ -149,6 +165,17 @@ public final class ResearchSession {
         if (note == null || note.complete || ResearchSolveController.isAutomaticSuppressed(note)) {
             return;
         }
+        // 保底：没有任何笔墨时不触发自动求解，提示一次（自动补墨可合成时放行）
+        if (!ResearchTableAccess.hasInk()
+            && !ResearchManager.consumeInkFromPlayer(mc.thePlayer, false)
+            && !InkRefillController.canAutoCraftInk(mc.thePlayer)) {
+            if (!autoInkWarned) {
+                autoInkWarned = true;
+                toast("墨水不足：请补充笔墨（研究台或背包备用），补墨后自动完成将继续");
+            }
+            return;
+        }
+        autoInkWarned = false;
         String sig = signature(note);
         if (!sig.equals(lastSig)) {
             lastSig = sig;

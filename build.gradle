@@ -3,4 +3,12 @@ plugins {
 }
 
 // 手动指定版本号
-project.ext.modVersion = '1.2.1'
+project.ext.modVersion = '1.2.2'
+
+// 展开 mcmod.info 中的版本号时保留原文件的中文编码。
+processResources {
+    filteringCharset = 'UTF-8'
+    from(project.files('LICENSE', 'NOTICE')) {
+        into 'META-INF/tcautoresearchgtnh'
+    }
+}

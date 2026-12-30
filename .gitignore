@@ -1,6 +1,11 @@
 # Gradle
 .gradle/
+.gradle-home/
+tools/
 build/
+
+# 从整合包取用的本地编译依赖
+/libs/Thaumcraft4Tweaks-1.5.48.jar
 
 # 运行目录（runClient/runServer 生成）
 run/

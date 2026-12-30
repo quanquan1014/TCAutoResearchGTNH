@@ -163,10 +163,12 @@ public final class ResearchNoteGenerationController {
         final boolean notify;
         final int reservedEmptySlots;
         final int total;
+        final InkRefillController refill = new InkRefillController();
         int generated;
         int tick;
         int deadline;
         String pendingKey = "";
+        boolean inkNotified;
 
         private Task(EntityPlayer player, Minecraft mc, ArrayDeque<String> keys, Listener listener, boolean notify,
                 int reservedEmptySlots) {
@@ -198,9 +200,10 @@ public final class ResearchNoteGenerationController {
             }
 
             while (!keys.isEmpty()) {
-                String key = keys.removeFirst();
+                String key = keys.peekFirst();
                 if (ResearchManager.isResearchComplete(player.getCommandSenderName(), key)
                         || ResearchManager.getResearchSlot(player, key) >= 0) {
+                    keys.removeFirst();
                     continue;
                 }
                 if (generatedNoteCapacity(player.inventory.mainInventory, reservedEmptySlots) <= 0) {
@@ -212,9 +215,18 @@ public final class ResearchNoteGenerationController {
                     return;
                 }
                 if (!ResearchManager.consumeInkFromPlayer(player, false)) {
-                    stop(EndReason.NO_INK);
+                    if (refill.startForGeneration(ResearchTableHelper.INSTANCE, player, mc)) return;
+                    // 墨水不足：暂停等待，玩家补墨后自动继续
+                    if (!inkNotified) {
+                        inkNotified = true;
+                        String message = StatCollector.translateToLocal("tcautores.ink_waiting");
+                        PlayerNotifications.addNotification(message);
+                        player.addChatMessage(new ChatComponentText(message));
+                    }
                     return;
                 }
+                inkNotified = false;
+                keys.removeFirst();
                 pendingKey = key;
                 deadline = tick + ACK_TIMEOUT_TICKS;
                 PacketHandler.INSTANCE.sendToServer(new PacketPlayerCompleteToServer(key,

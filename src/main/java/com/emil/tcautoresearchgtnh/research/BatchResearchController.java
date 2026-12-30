@@ -1,13 +1,21 @@
 package com.emil.tcautoresearchgtnh.research;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.StatCollector;
 
+import thaumcraft.api.research.ResearchCategories;
+import thaumcraft.api.research.ResearchItem;
 import thaumcraft.client.lib.PlayerNotifications;
+import thaumcraft.common.lib.research.ResearchManager;
 import thaumcraft.common.lib.research.ResearchNoteData;
+
+import com.emil.tcautoresearchgtnh.Config;
 
 public final class BatchResearchController {
 
@@ -61,6 +69,16 @@ public final class BatchResearchController {
         paused = false;
         ResearchSolveController.cancel();
         AspectSynthesisController.cancel();
+        // 保底：研究台与背包都没有可用笔墨时不启动，提示玩家补墨（自动补墨可合成时放行）
+        if (researchKey == null && player != null && !helper.hasInk()
+            && !ResearchManager.consumeInkFromPlayer(player, false)
+            && !InkRefillController.canAutoCraftInk(player)) {
+            String message = StatCollector.translateToLocal("tcautores.ink_insufficient");
+            PlayerNotifications.addNotification(message);
+            player.addChatMessage(new ChatComponentText(message));
+            (listener == null ? Listener.NONE : listener).onFailure("tcautores.ink_insufficient", 0);
+            return;
+        }
         int total = researchKey == null ? helper.countIncompleteResearchNotes()
             : helper.countIncompleteResearchNotes(researchKey);
         if (total <= 0) {
@@ -359,6 +377,34 @@ public final class BatchResearchController {
                 player.addChatMessage(new ChatComponentText(message));
             }
             listener.onSuccess(completed);
+            // 目录的单项子任务由回调负责学习并继续原计划，不能再用 AUTOUSE 覆盖它。
+            if (researchKey == null && active == null && !TargetResearchController.isRunning()) {
+                startAutoUse();
+            }
+        }
+
+        /** 批量结束后自动使用（学习）已解完但尚未解锁的笔记。 */
+        private void startAutoUse() {
+            if (!Config.autoUseCompletedNotes || player == null || mc == null || helper == null) {
+                return;
+            }
+            List<ResearchItem> unlearned = new ArrayList<>();
+            for (String key : helper.researchNoteKeys()) {
+                if (ResearchManager.isResearchComplete(player.getCommandSenderName(), key)) {
+                    continue;
+                }
+                if (helper.findCompletedResearchNoteSlot(key) < 0) {
+                    continue;
+                }
+                ResearchItem item = ResearchCategories.getResearch(key);
+                if (item != null) {
+                    unlearned.add(item);
+                }
+            }
+            if (unlearned.isEmpty()) {
+                return;
+            }
+            TargetResearchController.startPlan(helper, player, mc, unlearned, "AUTOUSE");
         }
 
         private void fail(String key) {

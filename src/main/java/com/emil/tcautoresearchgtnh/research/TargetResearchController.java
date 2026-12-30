@@ -38,7 +38,7 @@ public final class TargetResearchController {
 
     public static void startPlan(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc,
         Collection<ResearchItem> research, String label) {
-        startPlan(helper, player, mc, research, label, null, null);
+        startPlan(helper, player, mc, research, label, null, null, false);
     }
 
     public static void startAllResearchable(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc,
@@ -50,7 +50,8 @@ public final class TargetResearchController {
             ResearchCatalog.actionable(player, scope, category),
             scope == ResearchCatalog.Scope.CURRENT_CATEGORY ? category : "ALL",
             scope,
-            category);
+            category,
+            false);
     }
 
     public static void startAllResearchableNonWarp(GuiResearchTableHelperInterface helper, EntityPlayer player,
@@ -62,7 +63,8 @@ public final class TargetResearchController {
             ResearchCatalog.actionableNonWarp(player, scope, category),
             scope == ResearchCatalog.Scope.CURRENT_CATEGORY ? category : "ALL",
             scope,
-            category);
+            category,
+            true);
     }
 
     public static void startExistingNotes(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc) {
@@ -91,7 +93,8 @@ public final class TargetResearchController {
     }
 
     private static void startPlan(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc,
-        Collection<ResearchItem> research, String label, ResearchCatalog.Scope dynamicScope, String category) {
+        Collection<ResearchItem> research, String label, ResearchCatalog.Scope dynamicScope, String category,
+        boolean nonWarp) {
         cancel();
         ResearchNoteGenerationController.cancel();
         BatchResearchController.cancel();
@@ -105,7 +108,7 @@ public final class TargetResearchController {
             notifyFailure(player, "tcautores.target_invalid");
             return;
         }
-        active = new Task(helper, player, mc, plan, label == null ? "" : label, dynamicScope, category);
+        active = new Task(helper, player, mc, plan, label == null ? "" : label, dynamicScope, category, nonWarp);
     }
 
     public static void attach(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc) {
@@ -134,8 +137,15 @@ public final class TargetResearchController {
     public static String buttonText() {
         Task current = active;
         if (current == null) return StatCollector.translateToLocal("tcautores.target_search");
-        return String
-            .format(StatCollector.translateToLocal("tcautores.target_stop_progress"), current.completed, current.total);
+        String progress = String.format(StatCollector.translateToLocal("tcautores.target_progress"),
+            current.completed, current.total);
+        if (InkRefillController.isRunning()) {
+            return progress + "  " + StatCollector.translateToLocal("tcautores.ink_refill_start");
+        }
+        if (current.phase == Phase.WAIT_INK || ResearchSolveController.isWaitingForInk()) {
+            return progress + "  " + StatCollector.translateToLocal("tcautores.report_waiting_ink");
+        }
+        return progress;
     }
 
     public static void clientTick() {
@@ -153,6 +163,7 @@ public final class TargetResearchController {
     private enum Phase {
         WAIT_GUI,
         ADVANCE,
+        WAIT_INK,
         MOVE_PEN_OUT,
         GENERATING,
         MOVE_PEN_BACK,
@@ -172,6 +183,8 @@ public final class TargetResearchController {
         final String targetKey;
         final ResearchCatalog.Scope dynamicScope;
         final String category;
+        final boolean nonWarp;
+        final InkRefillController refill = new InkRefillController();
         Minecraft mc;
         GuiResearchTableHelperInterface helper;
         ResearchItem current;
@@ -180,6 +193,7 @@ public final class TargetResearchController {
         int total;
         int tick;
         int deadline;
+        boolean inkNotified;
         int acceptedTick = -1;
         Phase recoveryPhase = Phase.ADVANCE;
         Phase pausedPhase = Phase.ADVANCE;
@@ -188,7 +202,7 @@ public final class TargetResearchController {
         ItemStack originalHeld;
 
         private Task(GuiResearchTableHelperInterface helper, EntityPlayer player, Minecraft mc, List<ResearchItem> plan,
-            String targetKey, ResearchCatalog.Scope dynamicScope, String category) {
+            String targetKey, ResearchCatalog.Scope dynamicScope, String category, boolean nonWarp) {
             this.player = player;
             this.mc = mc;
             this.plan = new ArrayDeque<>(plan);
@@ -196,6 +210,7 @@ public final class TargetResearchController {
             this.targetKey = targetKey;
             this.dynamicScope = dynamicScope;
             this.category = category;
+            this.nonWarp = nonWarp;
             for (ResearchItem item : plan) seen.add(item.key);
             attach(helper, mc);
         }
@@ -209,6 +224,10 @@ public final class TargetResearchController {
                 if (resumePhase == Phase.WAIT_USE) {
                     phase = Phase.WAIT_USE;
                     deadline = tick + 100;
+                } else if (resumePhase == Phase.WAIT_INK) {
+                    phase = Phase.WAIT_INK;
+                } else if (resumePhase == Phase.SOLVING && BatchResearchController.isRunning()) {
+                    phase = Phase.SOLVING;
                 } else if (resumePhase == Phase.RESTART_WAIT) {
                     phase = Phase.RESTART_WAIT;
                     deadline = tick;
@@ -271,6 +290,7 @@ public final class TargetResearchController {
                 return;
             }
             if (phase == Phase.ADVANCE) advance();
+            else if (phase == Phase.WAIT_INK) tickWaitInk();
             else if (phase == Phase.MOVE_PEN_OUT) tickPenOut();
             else if (phase == Phase.MOVE_PEN_BACK) tickPenBack();
             else if (phase == Phase.MOVE_DISCOVERY_OUT) tickDiscoveryOut();
@@ -279,7 +299,8 @@ public final class TargetResearchController {
         }
 
         private void advance() {
-            while (current == null && !plan.isEmpty()) {
+            // 动态追加后仍在本轮只启动一次。递归 advance 会对同一个新项目发起两次操作。
+            while (current == null && (!plan.isEmpty() || appendNewlyResearchable())) {
                 ResearchItem candidate = plan.removeFirst();
                 if (ResearchManager.isResearchComplete(player.getCommandSenderName(), candidate.key)) {
                     completed++;
@@ -287,7 +308,6 @@ public final class TargetResearchController {
                     current = candidate;
                 }
             }
-            if (current == null && appendNewlyResearchable()) advance();
             if (current == null) {
                 finish();
                 return;
@@ -327,7 +347,10 @@ public final class TargetResearchController {
         private boolean appendNewlyResearchable() {
             if (dynamicScope == null) return false;
             int added = 0;
-            for (ResearchItem item : ResearchCatalog.actionable(player, dynamicScope, category)) {
+            List<ResearchItem> researchable = nonWarp
+                ? ResearchCatalog.actionableNonWarp(player, dynamicScope, category)
+                : ResearchCatalog.actionable(player, dynamicScope, category);
+            for (ResearchItem item : researchable) {
                 if (seen.add(item.key)) {
                     plan.addLast(item);
                     added++;
@@ -387,11 +410,34 @@ public final class TargetResearchController {
                 return;
             }
             if (!helper.hasInk()) {
-                fail("tcautores.generate_reason.no_ink");
+                enterWaitInk();
+                return;
+            }
+            if (player.inventory.getFirstEmptyStack() < 0) {
+                fail("tcautores.generate_reason.inventory_full");
                 return;
             }
             penMoved = true;
             if (!beginTransfer(0, Phase.MOVE_PEN_OUT)) fail("tcautores.batch_transfer_failed");
+        }
+
+        /** 墨水不足：暂停等待，玩家补墨（或自动补墨生效）后自动继续。 */
+        private void enterWaitInk() {
+            phase = Phase.WAIT_INK;
+            inkNotified = false;
+        }
+
+        private void tickWaitInk() {
+            if (helper.hasInk() || ResearchManager.consumeInkFromPlayer(player, false)) {
+                phase = Phase.ADVANCE;
+                return;
+            }
+            if (refill.startForGeneration(helper, player, mc)) return;
+            if (!inkNotified) {
+                inkNotified = true;
+                player.addChatMessage(new ChatComponentText(StatCollector
+                    .translateToLocal("tcautores.ink_waiting")));
+            }
         }
 
         private void tickPenOut() {
@@ -423,7 +469,10 @@ public final class TargetResearchController {
                 pendingGenerationResult = result;
                 int penSlot = helper == null ? -1 : helper.findUsableScribingToolsSlot();
                 if (penSlot < 0) {
-                    fail("tcautores.generate_reason.no_ink");
+                    // 生成笔记可能正好用掉最后一点墨。保留已生成的笔记，交给放置阶段补墨。
+                    penMoved = false;
+                    pendingGenerationResult = null;
+                    afterGeneration(result);
                     return;
                 }
                 if (!beginTransfer(penSlot, Phase.MOVE_PEN_BACK)) fail("tcautores.batch_transfer_failed");
@@ -448,6 +497,10 @@ public final class TargetResearchController {
         }
 
         private void afterGeneration(ResearchNoteGenerationController.Result result) {
+            if (result != null && result.reason == ResearchNoteGenerationController.EndReason.NO_INK) {
+                enterWaitInk();
+                return;
+            }
             if (result == null || result.reason != ResearchNoteGenerationController.EndReason.COMPLETE
                 || helper.countIncompleteResearchNotes(current.key) <= 0) {
                 String reasonKey = result == null ? "tcautores.generate_reason.timeout"

@@ -6,14 +6,17 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
 import org.lwjgl.input.Keyboard;
 
+import thaumcraft.common.lib.research.ResearchManager;
 import thaumcraft.common.lib.research.ResearchNoteData;
 
 import com.emil.tcautoresearchgtnh.Config;
 import com.emil.tcautoresearchgtnh.research.ResearchSolveController;
+import com.emil.tcautoresearchgtnh.research.ResearchTableAccess;
 import com.emil.tcautoresearchgtnh.research.ResearchTableHelper;
 import com.emil.tcautoresearchgtnh.research.SolverLocalization;
 import com.emil.tcautoresearchgtnh.research.WeightedResearchSolver;
@@ -27,6 +30,7 @@ public class GuiSolvePreview extends GuiResearchBoardScreen {
     private final boolean allowExecute;
     private final String warning;
     private final boolean showBoard;
+    private String inkWarnLine;
 
     public GuiSolvePreview(GuiScreen parent, WeightedResearchSolver.Result result, Runnable confirm) {
         this(parent, null, result, confirm, true, "", false);
@@ -128,6 +132,11 @@ public class GuiSolvePreview extends GuiResearchBoardScreen {
         lines.add(StatCollector.translateToLocal("tcautores.mode") + ": " + SolverLocalization.mode(result.mode));
         lines.add(StatCollector.translateToLocal("tcautores.total_cost") + ": " + result.totalCost);
         lines.add(StatCollector.translateToLocal("tcautores.placements") + ": " + result.placements.size());
+        lines.add(StatCollector.translateToLocal("tcautores.preview_ink") + ": " + result.placements.size());
+        String inkStatus = inkStatusText();
+        lines.add(inkStatus);
+        inkWarnLine = inkStatus.endsWith(StatCollector.translateToLocal("tcautores.ink_spare"))
+            || inkStatus.endsWith(StatCollector.translateToLocal("tcautores.ink_missing")) ? inkStatus : null;
         lines.add(StatCollector.translateToLocal("tcautores.synthesis") + ": " + result.synthesisOperations);
         lines.add(String.format(StatCollector.translateToLocal("tcautores.solve_time"), result.solveTimeMs));
         lines.add(String.format(StatCollector.translateToLocal("tcautores.expanded_states"), result.expandedStates));
@@ -154,10 +163,29 @@ public class GuiSolvePreview extends GuiResearchBoardScreen {
         }
         for (String line : lines) {
             int color = warning.equals(line) || line.startsWith(StatCollector.translateToLocal("tcautores.missing"))
-                || line.startsWith(StatCollector.translateToLocal("tcautores.solve_failed")) ? 0xEF8585 : 0xD7E7DF;
+                || line.startsWith(StatCollector.translateToLocal("tcautores.solve_failed"))
+                || line.equals(inkWarnLine) ? 0xEF8585 : 0xD7E7DF;
             fontRendererObj.drawString(fontRendererObj.trimStringToWidth(line, 185), x, y, color);
             y += 13;
         }
+    }
+
+    /** 当前笔墨状态：研究台可用 / 研究台缺失但背包有备用 / 完全缺失。 */
+    private String inkStatusText() {
+        ItemStack pen = ResearchTableAccess.scribingToolsStack();
+        if (pen != null && ResearchManager.consumeInkFromTable(pen, false)) {
+            int left = pen.getMaxDamage() - pen.getItemDamage();
+            return StatCollector.translateToLocal("tcautores.ink_status") + ": "
+                + String.format(StatCollector.translateToLocal("tcautores.ink_ok"), left, pen.getMaxDamage());
+        }
+        boolean spare = mc != null && mc.thePlayer != null
+            && ResearchManager.consumeInkFromPlayer(mc.thePlayer, false);
+        if (spare) {
+            return StatCollector.translateToLocal("tcautores.ink_status") + ": "
+                + StatCollector.translateToLocal("tcautores.ink_spare");
+        }
+        return StatCollector.translateToLocal("tcautores.ink_status") + ": "
+            + StatCollector.translateToLocal("tcautores.ink_missing");
     }
 
 }

@@ -2,6 +2,9 @@ dependencies {
     // 编译期依赖，不打包进产物
     implementation("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
 
+    // 魔导手册搜索 mixin 目标（运行时由整合包提供，不打包）
+    compileOnly(files("libs/Thaumcraft4Tweaks-1.5.48.jar"))
+
     // 权重方案 JSON 持久化
     implementation("com.google.code.gson:gson:2.2.4")
 

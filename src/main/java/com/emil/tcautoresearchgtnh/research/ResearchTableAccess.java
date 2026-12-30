@@ -10,6 +10,7 @@ import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 
+import thaumcraft.api.IScribeTools;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 import thaumcraft.client.gui.GuiResearchTable;
@@ -208,11 +209,11 @@ public final class ResearchTableAccess {
         }
         for (int slot = 0; slot < t.getSizeInventory(); slot++) {
             ItemStack stack = t.getStackInSlot(slot);
-            if (ResearchManager.consumeInkFromTable(stack, false)) {
+            if (stack != null && stack.getItem() instanceof IScribeTools) {
                 return stack;
             }
         }
-        return t.getStackInSlot(0);
+        return null;
     }
 
     public static int findIncompleteResearchNoteSlot() {
@@ -294,14 +295,13 @@ public final class ResearchTableAccess {
     }
 
     public static int findUsableScribingToolsSlot() {
-        Container c = openContainer();
-        if (c == null) {
-            return -1;
-        }
-        int end = Math.min(38, c.inventorySlots.size());
-        for (int slot = 2; slot < end; slot++) {
-            if (ResearchManager.consumeInkFromTable(c.getSlot(slot).getStack(), false)) {
-                return slot;
+        EntityPlayer player = player();
+        if (player == null || player.openContainer == null) return -1;
+        for (Object value : player.openContainer.inventorySlots) {
+            Slot slot = (Slot) value;
+            if (slot.inventory == player.inventory && slot.getSlotIndex() < player.inventory.mainInventory.length
+                && ResearchManager.consumeInkFromTable(slot.getStack(), false)) {
+                return slot.slotNumber;
             }
         }
         return -1;

@@ -37,6 +37,7 @@ public final class ContainerTransferController {
     private static long transferStartGeneration;
     private static long windowSyncGeneration;
     private static long transferStartWindowSyncGeneration;
+    private static int lastSyncedWindow = -1;
     private static int stablePostStateTicks;
 
     private ContainerTransferController() {
@@ -80,13 +81,14 @@ public final class ContainerTransferController {
             return false;
         }
 
-        ItemStack sourceStack = slot.getStack();
+        // Shift 转移可能原地修改栈数量，重试时必须比对点击前的快照。
+        ItemStack sourceStack = slot.getStack().copy();
         ResearchNoteData sourceNote = ResearchNoteItems.data(sourceStack);
         String sourceState = sourceNote == null ? "" : ResearchNoteFingerprint.state(sourceNote);
         int transferWindowId = container.windowId;
         short transferTransactionId = container.getNextTransactionID(player.inventory);
         ItemStack result = container.slotClick(containerSlot, mouseButton, mode, player);
-        beginTracking(transferWindowId, transferTransactionId, sourceState, sourceStack.copy());
+        beginTracking(transferWindowId, transferTransactionId, sourceState, sourceStack);
         ContainerTransferController.containerSlot = containerSlot;
         ContainerTransferController.mouseButton = mouseButton;
         clickMode = mode;
@@ -176,6 +178,7 @@ public final class ContainerTransferController {
     }
 
     public static synchronized void onWindowItems(int synchronizedWindowId) {
+        lastSyncedWindow = synchronizedWindowId;
         if (!isTrackedWindow(synchronizedWindowId)) {
             return;
         }
@@ -187,11 +190,17 @@ public final class ContainerTransferController {
         }
     }
 
+    /** 切换容器后，等服务端发送新窗口的完整物品列表再发起下一次操作。 */
+    static synchronized boolean receivedWindowItems(int newWindowId) {
+        return lastSyncedWindow == newWindowId;
+    }
+
     static boolean hasSettled(int currentTick, int eventTick) {
         return eventTick >= 0 && currentTick - eventTick >= SETTLE_TICKS;
     }
 
     public static synchronized void clear() {
+        lastSyncedWindow = -1;
         windowId = -1;
         transactionId = 0;
         sourceStack = null;

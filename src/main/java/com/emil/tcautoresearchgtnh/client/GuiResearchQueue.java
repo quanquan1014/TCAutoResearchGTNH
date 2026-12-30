@@ -424,15 +424,28 @@ public final class GuiResearchQueue extends GuiScreen {
                 .trim()
                 .toLowerCase(Locale.ROOT);
         for (ResearchCatalog.Entry entry : entries) {
-            String haystack = (entry.research.getName() + " "
+            String name = entry.research.getName();
+            String haystack = (name + " "
                 + entry.research.key
                 + " "
                 + ResearchCategories.getCategoryName(entry.research.category)).toLowerCase(Locale.ROOT);
-            if (query.isEmpty() || haystack.contains(query)) filtered.add(entry);
+            if (matches(query, haystack, name)) filtered.add(entry);
         }
         if (selected() == null) selectedKey = filtered.isEmpty() ? null : filtered.get(0).research.key;
         clampScroll();
         updateButtons();
+    }
+
+    /** 命中条件：文本包含、拼音全拼（ü 的两种拼写）或首字母匹配。 */
+    private static boolean matches(String query, String haystack, String name) {
+        if (query.isEmpty()) {
+            return true;
+        }
+        if (haystack.contains(query)) {
+            return true;
+        }
+        String[] forms = PinyinIndex.forms(name);
+        return forms[0].contains(query) || forms[1].contains(query) || forms[2].contains(query);
     }
 
     private void updateButtons() {

@@ -17,6 +17,7 @@ import com.emil.tcautoresearchgtnh.research.ResearchCatalog;
 import com.emil.tcautoresearchgtnh.research.ResearchSession;
 import com.emil.tcautoresearchgtnh.research.ResearchSolveController;
 import com.emil.tcautoresearchgtnh.research.ResearchTableHelper;
+import com.emil.tcautoresearchgtnh.research.TargetResearchController;
 
 /**
  * 研究台左上角的工具条与状态行。
@@ -37,6 +38,7 @@ public final class ResearchOverlay {
     private final ThemedButton solve;
     private final ThemedButton stop;
     private final ThemedButton weighted;
+    private final ThemedButton refill;
     private final ThemedButton unlock;
     private final ThemedButton reset;
     private final ThemedButton weights;
@@ -56,10 +58,12 @@ public final class ResearchOverlay {
                 new Runnable() { public void run() { ResearchSession.get().toggleAuto(); } });
         solve = add(buttonList, id++, "手动求解", "计算当前笔记，预览确认后放置",
                 new Runnable() { public void run() { ResearchSession.get().solve(); } });
-        stop = add(buttonList, id++, "停止", "停止计算或放置",
+        stop = add(buttonList, id++, "停止", "停止当前研究任务",
                 new Runnable() { public void run() { ResearchSession.get().stop(); } });
         weighted = add(buttonList, id++, "加权", "切换求解模式：加权（维基成本优先）/ 最短（理论最少跳数）",
                 new Runnable() { public void run() { ResearchSession.get().toggleWeighted(); } });
+        refill = add(buttonList, id++, "自动补墨", "研究时缺墨先用备用笔，再用墨囊给耗尽的笔补墨",
+                new Runnable() { public void run() { Config.setAutoRefillInk(!Config.autoRefillInk); } });
         unlock = add(buttonList, id++, "解锁要素", "通过研究台依次合成并解锁所有缺失要素",
                 new Runnable() { public void run() { ResearchSession.get().unlockAll(); } });
         reset = add(buttonList, id++, "还原权重", "恢复为默认权重",
@@ -156,10 +160,15 @@ public final class ResearchOverlay {
         auto.setAccent(Config.autoSolve);
         weighted.displayString = Config.weightedMode ? "加权*" : "最短*";
         weighted.setAccent(true);
+        refill.displayString = Config.autoRefillInk ? "自动补墨*" : "自动补墨";
+        refill.setAccent(Config.autoRefillInk);
 
         boolean solving = ResearchSolveController.isSolving();
         boolean executing = ResearchSolveController.isExecuting();
-        stop.visible = solving || executing;
+        boolean targetRunning = TargetResearchController.isRunning();
+        stop.visible = solving || executing || targetRunning;
+        solve.enabled = !targetRunning;
+        batch.enabled = !targetRunning;
         solve.setAccent(solving || executing);
         if (solving) {
             solve.displayString = "计算中";
@@ -171,18 +180,20 @@ public final class ResearchOverlay {
             solve.displayString = "手动求解";
         }
 
-        boolean batchRunning = BatchResearchController.isRunning();
+        boolean batchRunning = !targetRunning && BatchResearchController.isRunning();
         pause.visible = batchRunning;
         batchStop.visible = batchRunning;
         pause.displayString = BatchResearchController.isPaused() ? "继续" : "暂停";
         batch.displayString = batchRunning ? "批量中" : "批量";
-        autoPause.visible = Config.autoSolve && !batchRunning;
+        autoPause.visible = Config.autoSolve && !batchRunning && !targetRunning;
         autoPause.displayString = s.isAutoPaused() ? "开始" : "暂停";
 
         layoutVisible();
 
         String status;
-        if (batchRunning) {
+        if (targetRunning) {
+            status = TargetResearchController.buttonText();
+        } else if (batchRunning) {
             status = BatchResearchController.isPaused() ? "批量已暂停" : BatchResearchController.buttonText();
         } else if (solving) {
             status = "正在计算方案…";
@@ -292,7 +303,8 @@ public final class ResearchOverlay {
             FontRenderer fr = mc.fontRenderer;
             boolean hover = mouseX >= xPosition && mouseX < xPosition + width
                     && mouseY >= yPosition && mouseY < yPosition + height;
-            final int bg = accent ? (hover ? 0xE0906A18 : 0xD06B4E0C) : (hover ? 0xE0383846 : 0xD01C1C22);
+            final int bg = !enabled ? 0xB018181C
+                    : accent ? (hover ? 0xE0906A18 : 0xD06B4E0C) : (hover ? 0xE0383846 : 0xD01C1C22);
             final int border = accent ? 0xFFE0B050 : (hover ? 0xFF8A8AA0 : 0xFF484855);
             final int left = xPosition;
             final int top = yPosition;
@@ -307,7 +319,7 @@ public final class ResearchOverlay {
                     GuiThemeRenderer.rect(right - 1, top, right, bottom, border);
                 }
             });
-            int text = accent ? 0xFFE6C060 : hover ? 0xFFFFFF : 0xC8C8D0;
+            int text = !enabled ? 0x84848B : accent ? 0xFFE6C060 : hover ? 0xFFFFFF : 0xC8C8D0;
             fr.drawString(displayString, xPosition + (width - fr.getStringWidth(displayString)) / 2,
                     yPosition + (height - 8) / 2, text);
         }

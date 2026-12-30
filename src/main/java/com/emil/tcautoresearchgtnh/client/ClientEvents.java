@@ -28,14 +28,13 @@ public final class ClientEvents {
     public void onInitGui(GuiScreenEvent.InitGuiEvent.Post event) {
         try {
             GuiScreen gui = event.gui;
+            if (gui instanceof GuiInkRefill) {
+                // 正在切换容器合成笔墨，保留当前研究任务及已确认的放置进度。
+                overlay = null;
+                return;
+            }
             if (!ResearchTableAccess.isResearchTableScreen(gui)) {
-                if (overlay != null) {
-                    overlay = null;
-                    ResearchSession.get().onLeave();
-                    ResearchTableHelper helper = ResearchTableHelper.INSTANCE;
-                    BatchResearchController.onResearchTableClosed(helper);
-                    TargetResearchController.onResearchTableClosed(helper);
-                }
+                leaveTable();
                 return;
             }
             overlay = new ResearchOverlay(gui, event.buttonList);
@@ -47,6 +46,15 @@ public final class ClientEvents {
             overlay = null;
             TCAutoResearchGTNH.LOG.error("研究台工具条初始化失败", t);
         }
+    }
+
+    static void leaveTable() {
+        if (overlay == null) return;
+        overlay = null;
+        ResearchSession.get().onLeave();
+        ResearchTableHelper helper = ResearchTableHelper.INSTANCE;
+        BatchResearchController.onResearchTableClosed(helper);
+        TargetResearchController.onResearchTableClosed(helper);
     }
 
     @SubscribeEvent

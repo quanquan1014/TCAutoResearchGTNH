@@ -16,6 +16,8 @@ public final class ClientTickHandler {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        // Esc 直接返回世界时不会触发下一次 InitGuiEvent，先暂停队列再检查笔记。
+        if (mc != null && mc.currentScreen == null) ClientEvents.leaveTable();
         if (mc == null || mc.thePlayer == null) {
             return;
         }

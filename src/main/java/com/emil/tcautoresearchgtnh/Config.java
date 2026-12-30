@@ -25,6 +25,10 @@ public final class Config {
 
     /** 自动解锁当前笔记。 */
     public static boolean autoSolve = false;
+    /** 研究任务缺墨时优先使用备用笔墨，其次用墨囊给耗尽的笔补墨。 */
+    public static boolean autoRefillInk = false;
+    /** 批量研究结束后自动使用（学习）已解完但未解锁的笔记。 */
+    public static boolean autoUseCompletedNotes = true;
     /** 每个合成/放置动作之间的间隔（tick）。 */
     public static int actionIntervalTicks = 4;
     /** 完成时是否显示通知。 */
@@ -89,6 +93,10 @@ public final class Config {
                 "Use the weighted aspect costs (from the GTNH wiki) instead of hop count when solving.");
         inventoryAware = config.getBoolean("InventoryAware", "general", inventoryAware,
                 "In weighted mode, add an extra penalty for aspects the player does not currently hold.");
+        autoRefillInk = config.getBoolean("AutoRefillInk", "general", autoRefillInk,
+                "During research, use spare scribing tools first, then refill empty tools with an ink sac.");
+        autoUseCompletedNotes = config.getBoolean("AutoUseCompletedNotes", "general", autoUseCompletedNotes,
+                "After batch research finishes, automatically use (learn) solved but unlearned notes.");
 
         disabledAspects.clear();
         for (String tag : config.getStringList("DisabledAspects", "general", new String[0],
@@ -263,6 +271,22 @@ public final class Config {
 
     public static boolean inventoryAware() {
         return inventoryAware;
+    }
+
+    public static void setAutoRefillInk(boolean value) {
+        autoRefillInk = value;
+        if (config != null) {
+            config.get("general", "AutoRefillInk", false).set(value);
+            config.save();
+        }
+    }
+
+    public static void setAutoUseCompletedNotes(boolean value) {
+        autoUseCompletedNotes = value;
+        if (config != null) {
+            config.get("general", "AutoUseCompletedNotes", true).set(value);
+            config.save();
+        }
     }
 
     public static void setInventoryAware(boolean value) {
