@@ -66,6 +66,7 @@ tcautores.insufficient=基础要素不足，无法合成
 tcautores.success=研究方案已批量放置并由服务端确认
 tcautores.execution_timeout=服务端未确认研究操作，已停止自动解锁
 tcautores.ink_empty=研究台缺墨，已暂停
+tcautores.ink_need_slot=背包已满，放不下研究台上的笔与墨。腾出一格后会自动继续
 tcautores.ink_solution=请把可用的笔与墨放入研究台，放好后会从当前进度继续
 tcautores.ink_resumed=检测到新的笔与墨，继续自动解锁
 tcautores.ink_waiting=生成笔记缺墨，请在背包里放入可用的笔与墨，放好后会自动继续

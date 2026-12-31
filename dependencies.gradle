@@ -8,6 +8,8 @@ dependencies {
     // 权重方案 JSON 持久化
     implementation("com.google.code.gson:gson:2.2.4")
 
+    testImplementation("junit:junit:4.13.2")
+
     // 仅运行时使用，不发布为依赖
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.13-GTNH:dev")
     runtimeOnly("com.github.GTNewHorizons:thaumcraft-research-tweaks:1.5.0:dev")

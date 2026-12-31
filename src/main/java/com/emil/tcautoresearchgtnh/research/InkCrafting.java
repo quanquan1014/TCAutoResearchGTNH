@@ -147,6 +147,11 @@ final class InkCrafting {
             && pen.barRestored(player) && dye.barRestored(player);
     }
 
+    /** 合成确认后，新笔已归位。换窗口时只能保留背包下标，不能复用容器槽号。 */
+    int penInventoryIndex() {
+        return pen.source.getSlotIndex();
+    }
+
     /** 服务器拒绝成品转移并全量同步后，只回收仍完全匹配本次操作的两份材料。 */
     void recover(Clicks clicks) {
         if (ready() && pen.staged(player) && dye.staged(player)) {

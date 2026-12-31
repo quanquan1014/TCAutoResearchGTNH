@@ -435,8 +435,7 @@ public final class TargetResearchController {
             if (refill.startForGeneration(helper, player, mc)) return;
             if (!inkNotified) {
                 inkNotified = true;
-                player.addChatMessage(new ChatComponentText(StatCollector
-                    .translateToLocal("tcautores.ink_waiting")));
+                player.addChatMessage(new ChatComponentText(refill.waitMessage("tcautores.ink_waiting")));
             }
         }
 

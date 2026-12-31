@@ -141,13 +141,13 @@ public final class WeightedResearchSolver {
                 if (repairCancelled.getAsBoolean()) return null;
                 Problem problem = Problem.from(node.note, inventory, settings, repairCancelled, new Metrics());
                 for (ForcedCorridorFailure candidate : repairCandidates(problem, node.failureReason)) {
+                    String cell = candidate.repairCell.toString();
+                    if (!canErase(node.note.hexEntries.get(cell))) continue;
                     ResearchNoteData repaired = ResearchNoteSnapshot.copyOf(node.note);
-                    ResearchManager.HexEntry entry = repaired.hexEntries.get(candidate.repairCell.toString());
-                    if (entry == null || entry.type < 1 || entry.aspect == null) continue;
-                    repaired.hexEntries.put(candidate.repairCell.toString(), new ResearchManager.HexEntry(null, 0));
+                    repaired.hexEntries.put(cell, new ResearchManager.HexEntry(null, 0));
                     if (!visited.add(ResearchNoteFingerprint.state(repaired))) continue;
                     List<String> repairCells = new ArrayList<>(node.repairCells);
-                    repairCells.add(candidate.repairCell.toString());
+                    repairCells.add(cell);
                     Result result = solve(repaired, inventory, settings, repairCancelled, false);
                     if (result.success && validateSolution(repaired, result.placements)) {
                         TCAutoResearchGTNH.LOG.info(
@@ -168,9 +168,14 @@ public final class WeightedResearchSolver {
         return null;
     }
 
+    static boolean canErase(ResearchManager.HexEntry entry) {
+        // TC4 的 1 是原题要素，只有玩家填入的 2 能擦除。
+        return entry != null && entry.type == 2 && entry.aspect != null;
+    }
+
     private static List<ForcedCorridorFailure> repairCandidates(Problem problem, String failureReason) {
-        List<ForcedCorridorFailure> forced = forcedCorridorFailures(problem, false);
-        return "incompatible_corridor".equals(failureReason) ? forced : Collections.emptyList();
+        return "incompatible_corridor".equals(failureReason) ? forcedCorridorFailures(problem, false)
+            : Collections.emptyList();
     }
 
     private static void logUnsolvedNote(ResearchNoteData note, String reason, CompatibilityGraph graph) {
@@ -336,10 +341,7 @@ public final class WeightedResearchSolver {
         return result;
     }
 
-    /**
-     * A degree-two corridor bounded by two fixed aspects cannot be repaired by branches elsewhere on the board.
-     * Reject it before the expensive tree search when the aspect graph has no walk of precisely that length.
-     */
+    /** 只有两端无法从别处连通时，才必须经过这条通道。 */
     private static ForcedCorridorFailure forcedCorridorFailure(Problem problem, boolean log) {
         List<ForcedCorridorFailure> failures = forcedCorridorFailures(problem, log);
         return failures.isEmpty() ? null : failures.get(0);
@@ -347,7 +349,6 @@ public final class WeightedResearchSolver {
 
     private static List<ForcedCorridorFailure> forcedCorridorFailures(Problem problem, boolean log) {
         Map<Cell, ForcedCorridorFailure> candidates = new HashMap<>();
-        Set<String> seenCorridors = new HashSet<>();
         for (Map.Entry<Cell, Aspect> anchor : problem.anchors.entrySet()) {
             Integer startAspect = problem.graph.aspectIndices.get(anchor.getValue());
             Integer startCell = problem.cellIndices.get(anchor.getKey());
@@ -364,13 +365,11 @@ public final class WeightedResearchSolver {
                     steps++;
                 }
                 int endAspect = problem.anchorAspects[current];
-                if (endAspect >= 0 && !hasAspectWalk(problem.graph, startAspect, endAspect, steps)) {
+                // 每段只从编号小的一端检查。两端相同的环路不需要连接。
+                if (endAspect >= 0 && startCell < current
+                    && !hasAspectWalk(problem.graph, startAspect, endAspect, steps)
+                    && !hasDetour(problem, startCell, firstNeighbor, current)) {
                     Cell endCell = problem.cellsByIndex[current];
-                    String corridorKey = anchor.getKey()
-                        .toString()
-                        .compareTo(endCell.toString()) <= 0 ? anchor.getKey() + "|" + endCell
-                            : endCell + "|" + anchor.getKey();
-                    if (!seenCorridors.add(corridorKey)) continue;
                     candidates.put(
                         anchor.getKey(),
                         new ForcedCorridorFailure(anchor.getKey(), problem.neighbors[startCell].length));
@@ -392,6 +391,28 @@ public final class WeightedResearchSolver {
         List<ForcedCorridorFailure> result = new ArrayList<>(candidates.values());
         result.sort(ForcedCorridorFailure.ORDER);
         return result;
+    }
+
+    /** 跳过通道的第一条边做连通性检查。即使有绕路，仍须由后续求解验证要素能否接上。 */
+    private static boolean hasDetour(Problem problem, int start, int firstNeighbor, int end) {
+        boolean[] visited = new boolean[problem.neighbors.length];
+        int[] queue = new int[visited.length];
+        int tail = 0;
+        queue[tail++] = start;
+        visited[start] = true;
+        for (int head = 0; head < tail; head++) {
+            int current = queue[head];
+            for (int next : problem.neighbors[current]) {
+                if (visited[next] || current == start && next == firstNeighbor) continue;
+                int from = problem.anchorAspects[current];
+                int to = problem.anchorAspects[next];
+                if (from >= 0 && to >= 0 && !problem.graph.compatible[from][to]) continue;
+                if (next == end) return true;
+                visited[next] = true;
+                queue[tail++] = next;
+            }
+        }
+        return false;
     }
 
     private static final class ForcedCorridorFailure {
@@ -423,6 +444,7 @@ public final class WeightedResearchSolver {
     }
 
     private static boolean hasAspectWalk(CompatibilityGraph graph, int start, int target, int steps) {
+        if (steps == 1) return graph.compatible[start][target];
         boolean[] reachable = new boolean[graph.aspects.length];
         reachable[start] = true;
         for (int step = 0; step < steps; step++) {

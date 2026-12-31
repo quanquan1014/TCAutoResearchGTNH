@@ -219,7 +219,7 @@ public final class ResearchNoteGenerationController {
                     // 墨水不足：暂停等待，玩家补墨后自动继续
                     if (!inkNotified) {
                         inkNotified = true;
-                        String message = StatCollector.translateToLocal("tcautores.ink_waiting");
+                        String message = refill.waitMessage("tcautores.ink_waiting");
                         PlayerNotifications.addNotification(message);
                         player.addChatMessage(new ChatComponentText(message));
                     }

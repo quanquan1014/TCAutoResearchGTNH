@@ -66,6 +66,7 @@ tcautores.insufficient=Insufficient primal aspects to synthesize
 tcautores.success=Research solution batch placed and confirmed by the server
 tcautores.execution_timeout=The server did not confirm the research action; automatic execution stopped
 tcautores.ink_empty=Research paused. The table is out of ink
+tcautores.ink_need_slot=Your inventory is full. Free one slot for the scribing tools from the table to resume.
 tcautores.ink_solution=Place usable scribing tools in the research table to resume from the last confirmed step
 tcautores.ink_resumed=New scribing tools detected; automatic research is resuming
 tcautores.ink_waiting=Place usable scribing tools in your inventory to resume note generation

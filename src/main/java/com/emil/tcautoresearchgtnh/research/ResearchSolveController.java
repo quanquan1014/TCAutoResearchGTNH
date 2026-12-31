@@ -310,7 +310,7 @@ public final class ResearchSolveController {
         if (generation != GENERATION.get()) return;
         String firstCell = repairCells.get(0);
         ResearchManager.HexEntry entry = helper.note().hexEntries.get(firstCell);
-        if (entry == null || entry.type < 1 || entry.aspect == null) {
+        if (!WeightedResearchSolver.canErase(entry)) {
             handleRepairFailure(result, puzzle, automatic, helper, player, mc, "tcautores.note_changed");
             return;
         }
@@ -554,12 +554,13 @@ public final class ResearchSolveController {
                 waitingForInk = true;
                 retries = 0;
                 deadline = 0;
-                notifyInkPause(player);
+                String message = refill.waitMessage("tcautores.ink_solution");
+                notifyInkPause(player, message);
                 lastReport = CompletionReport
                     .fromResult(
                         helper.note().key,
                         "tcautores.report_waiting_ink",
-                        StatCollector.translateToLocal("tcautores.ink_solution"),
+                        message,
                         false,
                         result,
                         0,
@@ -575,7 +576,7 @@ public final class ResearchSolveController {
             if (note == null || pendingCells.isEmpty()) return false;
             cell = pendingCells.get(0);
             ResearchManager.HexEntry entry = note.hexEntries.get(cell);
-            if (entry == null || entry.type < 1 || entry.aspect == null) return false;
+            if (!WeightedResearchSolver.canErase(entry)) return false;
             originalType = entry.type;
             originalAspect = entry.aspect;
             return true;
@@ -785,10 +786,11 @@ public final class ResearchSolveController {
                 waitingForInk = true;
                 retries = 0;
                 deadline = 0;
-                notifyInkPause(player);
+                String message = refill.waitMessage("tcautores.ink_solution");
+                notifyInkPause(player, message);
                 publishReport(
                     "tcautores.report_waiting_ink",
-                    StatCollector.translateToLocal("tcautores.ink_solution"),
+                    message,
                     false);
             }
             return true;
@@ -837,9 +839,9 @@ public final class ResearchSolveController {
         return pending == null ? detail : detail + " " + AspectLocalization.name(pending);
     }
 
-    private static void notifyInkPause(EntityPlayer player) {
+    private static void notifyInkPause(EntityPlayer player, String message) {
         PlayerNotifications.addNotification(StatCollector.translateToLocal("tcautores.ink_empty"));
-        player.addChatMessage(new ChatComponentText(StatCollector.translateToLocal("tcautores.ink_solution")));
+        player.addChatMessage(new ChatComponentText(message));
     }
 
     private static void notifySuccess() {

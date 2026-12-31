@@ -3,7 +3,7 @@ plugins {
 }
 
 // 手动指定版本号
-project.ext.modVersion = '1.2.2'
+project.ext.modVersion = '1.2.3'
 
 // 展开 mcmod.info 中的版本号时保留原文件的中文编码。
 processResources {
@@ -11,4 +11,9 @@ processResources {
     from(project.files('LICENSE', 'NOTICE')) {
         into 'META-INF/tcautoresearchgtnh'
     }
+}
+
+// Minecraft 按工作目录写入 logs/latest.log，将测试日志留在 build 下。
+tasks.named('test') {
+    workingDir = temporaryDir
 }
