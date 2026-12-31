@@ -13,6 +13,9 @@ run/
 # 本地核心算法测试产物
 out/
 
+# GitHub Release 文案草稿
+/RELEASE-v*.md
+
 # IDE
 .idea/
 *.iml
